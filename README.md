@@ -49,6 +49,11 @@ Assistant's own built-in timer sentences, so they need the override option
 on. With more than one timer running, say which one (by name or length) or
 you'll be asked.
 
+Every sentence also accepts an optional first word (so, to, it's, uh, um,
+and, okay, ok, hey, now), so "so set a laundry timer for 50 minutes" works.
+Some voice satellites, such as an EchoMuse on the "Alexa" wake word, hear the
+tail of the wake word as a stray word before the command.
+
 ## Installation (HACS custom repository)
 
 1. HACS → ⋮ → **Custom repositories** → add

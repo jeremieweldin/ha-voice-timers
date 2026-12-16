@@ -86,20 +86,25 @@ _STOP = [
     "thanks",
 ]
 
+# Optional leading filler: some satellites (EchoMuse) transcribe the tail
+# of the wake word as "So"/"to"/"It's" before the command.
+_FILLER = "[so|to|it's|its|it is|uh|um|and|okay|ok|hey|now] "
+
 
 def build_sentences_yaml(override_builtin_timer: bool) -> str:
     """Build the custom-sentences YAML text for the given override setting."""
     set_sentences = list(_SET_NAMED)
     if override_builtin_timer:
         set_sentences += _SET_BARE
+    set_sentences = [_FILLER + s for s in set_sentences]
 
     data = {
         "language": SENTENCES_LANGUAGE,
         "intents": {
             INTENT_SET_NAMED_TIMER: {"data": [{"sentences": set_sentences}]},
-            INTENT_CANCEL_NAMED_TIMER: {"data": [{"sentences": _CANCEL}]},
-            INTENT_TIMER_STATUS: {"data": [{"sentences": _STATUS}]},
-            INTENT_STOP_RINGING: {"data": [{"sentences": _STOP}]},
+            INTENT_CANCEL_NAMED_TIMER: {"data": [{"sentences": [_FILLER + s for s in _CANCEL]}]},
+            INTENT_TIMER_STATUS: {"data": [{"sentences": [_FILLER + s for s in _STATUS]}]},
+            INTENT_STOP_RINGING: {"data": [{"sentences": [_FILLER + s for s in _STOP]}]},
         },
         "lists": {
             LIST_LABEL: {"wildcard": True},
