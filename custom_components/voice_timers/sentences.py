@@ -30,10 +30,8 @@ from .const import (
     INTENT_SET_NAMED_TIMER,
     INTENT_STOP_RINGING,
     INTENT_TIMER_STATUS,
+    LIST_DURATION,
     LIST_LABEL,
-    LIST_MINUTES,
-    MINUTES_RANGE_MAX,
-    MINUTES_RANGE_MIN,
     SENTENCES_DIR,
     SENTENCES_FILENAME,
     SENTENCES_LANGUAGE,
@@ -50,19 +48,22 @@ _HEADER = (
 )
 
 # Named-timer patterns (label + minutes). Ported from voice_named_timers.yaml.
+# {duration} is free text ("10 minutes", "2.5 hours", "1 hour 30 minutes",
+# "an hour and a half", "2 days"), parsed by timer_manager.parse_duration.
+_LABEL = f"{{{LIST_LABEL}:label}}"
+_DURATION = f"{{{LIST_DURATION}:duration}}"
 _SET_NAMED = [
     # (a|an): "set an oven timer" must keep its name too.
-    f"set (a|an) {{{LIST_LABEL}:label}} timer for {{{LIST_MINUTES}:minutes}} minute[s]",
-    f"start (a|an) {{{LIST_LABEL}:label}} timer for {{{LIST_MINUTES}:minutes}} minute[s]",
-    f"set a {{{LIST_MINUTES}:minutes}} minute timer for {{{LIST_LABEL}:label}}",
-    f"start a {{{LIST_MINUTES}:minutes}} minute timer for {{{LIST_LABEL}:label}}",
+    f"(set|start) (a|an) {_LABEL} timer for {_DURATION}",
+    f"(set|start) a {_DURATION} timer for {_LABEL}",
+    f"(set|start) a timer for {_DURATION} (called|named) {_LABEL}",
 ]
 # Bare/unnamed patterns — only included when override_builtin_timer is on, so
 # "set a timer for 10 minutes" stays inside this system instead of falling
 # through to HA core's built-in timer.
 _SET_BARE = [
-    f"set a timer for {{{LIST_MINUTES}:minutes}} minute[s]",
-    f"start a timer for {{{LIST_MINUTES}:minutes}} minute[s]",
+    f"(set|start) a timer for {_DURATION}",
+    f"(set|start) a {_DURATION} timer",
 ]
 _CANCEL = [
     f"cancel [the] {{{LIST_LABEL}:label}} timer",
@@ -87,8 +88,9 @@ _STOP = [
 ]
 
 # Optional leading filler: some satellites (EchoMuse) transcribe the tail
-# of the wake word as "So"/"to"/"It's" before the command.
-_FILLER = "[so|to|it's|its|it is|uh|um|and|okay|ok|hey|now] "
+# of the wake word as "So"/"to"/"It's" before the command, or the wake word
+# itself ("Alexa, set a timer...") when there's no pause after it.
+_FILLER = "[alexa] [so|to|it's|its|it is|uh|um|and|okay|ok|hey|now] "
 
 
 def build_sentences_yaml(override_builtin_timer: bool) -> str:
@@ -108,7 +110,7 @@ def build_sentences_yaml(override_builtin_timer: bool) -> str:
         },
         "lists": {
             LIST_LABEL: {"wildcard": True},
-            LIST_MINUTES: {"range": {"from": MINUTES_RANGE_MIN, "to": MINUTES_RANGE_MAX}},
+            LIST_DURATION: {"wildcard": True},
         },
     }
     return _HEADER + yaml.safe_dump(data, sort_keys=False, allow_unicode=True)

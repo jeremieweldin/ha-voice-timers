@@ -111,15 +111,101 @@ def parse_minutes(value: object) -> float | None:
 
 _NUMBER_WORDS = {value: word for word, value in _ONES.items() if value >= 2}
 
+# Spoken durations: "4 hours", "2.5 hours", "1 hour 30 minutes", "an hour and
+# a half", "half an hour", "two and a half hours", "90 minutes", "2 days".
+_UNITS = {
+    "day": 86400, "days": 86400,
+    "hour": 3600, "hours": 3600, "hr": 3600, "hrs": 3600,
+    "minute": 60, "minutes": 60, "min": 60, "mins": 60,
+    "second": 1, "seconds": 1, "sec": 1, "secs": 1,
+}
+_FRACTIONS = {"half": 0.5, "quarter": 0.25}
+_DURATION_FILLER = {"and", "of", "a", "an"}
+
+
+def _number_token(token: str) -> float | None:
+    if re.fullmatch(r"\d+(\.\d+)?|\.\d+", token):
+        return float(token)
+    if token in _ONES:
+        return _ONES[token]
+    if token in _TENS:
+        return _TENS[token]
+    return None
+
+
+def parse_duration(value: object) -> int | None:
+    """Spoken duration text -> whole seconds, or None if it isn't one.
+
+    A number with no unit ("set a timer for 10") counts as minutes. Any word
+    that isn't a number, unit, fraction or "and/a/an/of" makes it not a
+    duration, so a stray wildcard match is refused instead of guessed at.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return int(round(value * 60)) if value > 0 else None
+    raw = str(value).strip().lower().replace("-", " ").replace(",", " ")
+    tokens = raw.split()
+    if not tokens:
+        return None
+
+    total = 0.0
+    amount: float | None = None  # number waiting for its unit
+    from_article = False  # amount came from "a"/"an", not a spoken number
+    last_unit: int | None = None
+    for i, token in enumerate(tokens):
+        if (number := _number_token(token)) is not None:
+            if amount is not None and not from_article and (
+                (amount >= 100 and amount % 100 == 0 and number < 100)
+                or (20 <= amount < 100 and amount % 10 == 0 and number < 10)
+            ):
+                amount += number  # "twenty five", "one hundred twenty"
+            else:
+                amount = number
+            from_article = False
+        elif token == "hundred" and amount is not None:
+            amount *= 100
+        elif token in _FRACTIONS:
+            frac = _FRACTIONS[token]
+            if amount is not None and not from_article:
+                amount += frac  # "two and a half hours"
+            elif last_unit is not None and tokens[i - 1 : i] in (["a"], ["and"]):
+                total += frac * last_unit  # "an hour and a half"
+                amount = None
+            else:
+                amount = frac  # "half an hour"
+            from_article = False
+        elif token in _UNITS:
+            if amount is None:
+                return None
+            total += amount * _UNITS[token]
+            last_unit = _UNITS[token]
+            amount = None
+            from_article = False
+        elif token in ("a", "an"):
+            if amount is None:
+                amount, from_article = 1, True
+        elif token in _DURATION_FILLER:
+            continue
+        else:
+            return None
+    if amount is not None and not from_article:
+        total += amount * 60  # bare number: minutes
+    seconds = int(round(total))
+    return seconds if seconds > 0 else None
+
 
 def format_duration(total_seconds: float) -> str:
     """Speakable duration, e.g. '1 hour and 30 minutes', '45 seconds'."""
     total = max(0, int(round(total_seconds)))
-    hours, rest = divmod(total, 3600)
+    days, rest = divmod(total, 86400)
+    hours, rest = divmod(rest, 3600)
     minutes, seconds = divmod(rest, 60)
     parts = [
         f"{value} {unit}{'s' if value != 1 else ''}"
-        for value, unit in ((hours, "hour"), (minutes, "minute"), (seconds, "second"))
+        for value, unit in (
+            (days, "day"), (hours, "hour"), (minutes, "minute"), (seconds, "second")
+        )
         if value
     ]
     if not parts:

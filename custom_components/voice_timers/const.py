@@ -47,9 +47,9 @@ CONVERSATION_RELOAD_SERVICE = "reload"
 
 # hassil list names referenced by the generated sentences.
 LIST_LABEL = "vt_label"
-LIST_MINUTES = "vt_minutes"
-MINUTES_RANGE_MIN = 1
-MINUTES_RANGE_MAX = 600
+# Free-text duration ("4 hours", "an hour and a half"), parsed by
+# timer_manager.parse_duration.
+LIST_DURATION = "vt_duration"
 
 # --- Dispatcher ---
 # Signal fired (with entry_id) whenever any slot/ringing state changes, so

@@ -37,6 +37,8 @@ create by hand.
 | "set a washer timer for 50 minutes" | Starts a named timer |
 | "set a 10 minute timer for pizza" | Same, either word order |
 | "set a timer for 5 minutes" / "set a 30 second timer" | Unnamed timer (when override is on) |
+| "set a timer for 2.5 hours" / "an hour and a half" / "1 hour 30 minutes" / "2 days" | Any length: seconds, minutes, hours, days, decimals and halves |
+| "set a timer for 45 minutes called pizza" | Name at the end works too |
 | "what timers are running" / "how much time is left on the timer" | Lists every timer with time left, calling out paused ones |
 | "cancel the washer timer" / "cancel the 5 minute timer" | Cancels one timer |
 | "cancel all timers" | Cancels every timer |
@@ -49,10 +51,11 @@ Assistant's own built-in timer sentences, so they need the override option
 on. With more than one timer running, say which one (by name or length) or
 you'll be asked.
 
-Every sentence also accepts an optional first word (so, to, it's, uh, um,
-and, okay, ok, hey, now), so "so set a laundry timer for 50 minutes" works.
-Some voice satellites, such as an EchoMuse on the "Alexa" wake word, hear the
-tail of the wake word as a stray word before the command.
+Every sentence also accepts an optional "alexa" and then an optional first
+word (so, to, it's, uh, um, and, okay, ok, hey, now), so "so set a laundry
+timer for 50 minutes" and "Alexa, set a timer for 2 hours" work. Some voice
+satellites, such as an EchoMuse on the "Alexa" wake word, hear the tail of the
+wake word (or the whole wake word, with no pause after it) before the command.
 
 ## Installation (HACS custom repository)
 

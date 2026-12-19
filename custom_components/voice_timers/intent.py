@@ -23,45 +23,56 @@ from .const import (
     INTENT_STOP_RINGING,
     INTENT_TIMER_STATUS,
 )
-from .timer_manager import get_manager, parse_minutes
+from .timer_manager import format_duration, get_manager, parse_duration, parse_minutes
 
 _LOGGER = logging.getLogger(__name__)
 
 # "cancel the 30 second timer" matches "cancel [the] {label} timer" with the
 # label "30 second" — the wildcard can't tell a name from a length.
-_DURATION_LABEL = re.compile(r"^(.+?)\s+(second|minute|hour)s?$")
-_UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600}
+_DURATION_LABEL = re.compile(r"\b(second|minute|hour|day)s?$")
+_NAMED_SUFFIX = re.compile(r"^(.+?)\s+(?:called|named|for)\s+(.+)$", re.IGNORECASE)
 
 
 def _label_as_seconds(label: str) -> int | None:
-    """'30 second' / 'five minute' -> seconds, or None if it isn't a length."""
-    match = _DURATION_LABEL.match(label)
-    if match is None:
+    """'30 second' / 'two hour' -> seconds, or None if it isn't a length."""
+    if _DURATION_LABEL.search(label) is None:
         return None
-    amount = parse_minutes(match.group(1))
-    if not amount:
-        return None
-    return int(round(amount * _UNIT_SECONDS[match.group(2)]))
+    return parse_duration(label)
 
 
-def _fmt_minutes(minutes: float) -> str:
-    """Whole numbers speak as ints ('5'), fractions keep a decimal ('1.5')."""
-    return str(int(minutes)) if float(minutes).is_integer() else f"{minutes:g}"
+def _slot_text(slots: dict, name: str) -> str:
+    return str(slots.get(name, {}).get("value", "") or "").strip()
 
 
 class SetNamedTimerIntent(intent.IntentHandler):
-    """Handle 'set a {label} timer for {minutes} minutes'."""
+    """Handle 'set a {label} timer for {duration}' and friends."""
 
     intent_type = INTENT_SET_NAMED_TIMER
     slot_schema = {
         vol.Optional("label"): cv.string,
-        vol.Required("minutes"): vol.Any(vol.Coerce(float), cv.string),
+        vol.Optional("duration"): cv.string,
+        # Older sentence files (<= 0.2.3) sent a number of minutes.
+        vol.Optional("minutes"): vol.Any(vol.Coerce(float), cv.string),
     }
 
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
         slots = self.async_validate_slots(intent_obj.slots)
-        label = slots.get("label", {}).get("value", "") or ""
-        minutes = parse_minutes(slots["minutes"]["value"])
+        label = _slot_text(slots, "label")
+        if "duration" in slots:
+            duration = _slot_text(slots, "duration")
+            seconds = parse_duration(duration)
+            if seconds is None and not label and (named := _NAMED_SUFFIX.match(duration)):
+                # "set a timer for 45 minutes called pizza" can land in the
+                # bare sentence, with the name inside the duration text.
+                if (split := parse_duration(named.group(1))) is not None:
+                    seconds, label = split, named.group(2).strip()
+            if seconds is None and label and (swapped := parse_duration(label)):
+                # "set a laundry timer for 2 hours" can also match
+                # "set a {duration} timer for {label}" with the parts swapped.
+                seconds, label = swapped, duration
+        else:
+            minutes = parse_minutes(slots.get("minutes", {}).get("value"))
+            seconds = int(round(minutes * 60)) if minutes else None
 
         response = intent_obj.create_response()
         manager = get_manager(intent_obj.hass)
@@ -69,22 +80,21 @@ class SetNamedTimerIntent(intent.IntentHandler):
             response.async_set_speech("Voice Timers isn't set up.")
             return response
 
-        result = await manager.async_start(label, minutes or 0)
+        result = await manager.async_start(label, (seconds or 0) / 60)
         if not result.ok and result.reason == "bad_duration":
-            response.async_set_speech("Sorry, I didn't catch how many minutes.")
+            response.async_set_speech("Sorry, I didn't catch how long.")
         elif not result.ok and result.reason == "no_slot":
             response.async_set_speech(
                 f"Sorry, all {manager.slot_count} timers are already in use."
             )
         else:
-            mins = _fmt_minutes(result.minutes)
-            plural = "s" if result.minutes != 1 else ""
+            length = format_duration(seconds)
             if result.label:
                 response.async_set_speech(
-                    f"{result.label.capitalize()} timer set for {mins} minute{plural}."
+                    f"{result.label.capitalize()} timer set for {length}."
                 )
             else:
-                response.async_set_speech(f"Timer set for {mins} minute{plural}.")
+                response.async_set_speech(f"Timer set for {length}.")
         return response
 
 
